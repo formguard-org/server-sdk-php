@@ -36,7 +36,7 @@ final class EmailCheck
         }
         $at = strrpos($s, '@');
         $local = substr($s, 0, $at);
-        $domain = mb_strtolower(substr($s, $at + 1), 'UTF-8');
+        $domain = Email::lower(substr($s, $at + 1));
         if (substr($domain, -1) === '.') {
             $domain = substr($domain, 0, -1);
         }

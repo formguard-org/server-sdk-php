@@ -38,6 +38,61 @@ final class Email
     }
 
     /**
+     * Unicode lowercase matching Python str.lower(), including the Final_Sigma rule
+     * (Unicode §3.13): U+03A3 becomes U+03C2 (ς) when preceded by a cased letter
+     * (skipping case-ignorable characters) and not followed by one, else U+03C3 (σ).
+     * mb_strtolower() only applies that rule from PHP 8.3 on; older PHP always gives σ.
+     * The rule is applied here on every version so all PHP releases agree with the
+     * vectors. Without ext-intl (no IntlChar properties) this is plain mb_strtolower().
+     *
+     * Ported from CPython Objects/unicodeobject.c, handle_capital_sigma().
+     */
+    public static function lower(string $s): string
+    {
+        // "\xCE\xA3" = U+03A3 GREEK CAPITAL LETTER SIGMA in UTF-8
+        if (strpos($s, "\xCE\xA3") === false || !class_exists('IntlChar') || self::$forceNoIntl === true) {
+            return mb_strtolower($s, 'UTF-8');
+        }
+        $chars = preg_split('//u', $s, -1, PREG_SPLIT_NO_EMPTY);
+        if ($chars === false) {
+            return mb_strtolower($s, 'UTF-8');
+        }
+        $cps = array_map('mb_ord', $chars);
+        $n = count($cps);
+        $out = '';
+        for ($i = 0; $i < $n; $i++) {
+            if ($cps[$i] !== 0x03A3) {
+                $out .= mb_strtolower($chars[$i], 'UTF-8');
+                continue;
+            }
+            $j = $i - 1;
+            while ($j >= 0 && self::caseIgnorable($cps[$j])) {
+                $j--;
+            }
+            $final = $j >= 0 && self::cased($cps[$j]);
+            if ($final) {
+                $j = $i + 1;
+                while ($j < $n && self::caseIgnorable($cps[$j])) {
+                    $j++;
+                }
+                $final = $j === $n || !self::cased($cps[$j]);
+            }
+            $out .= $final ? "\u{03C2}" : "\u{03C3}";
+        }
+        return $out;
+    }
+
+    private static function cased(int $cp): bool
+    {
+        return (bool) \IntlChar::hasBinaryProperty($cp, \IntlChar::PROPERTY_CASED);
+    }
+
+    private static function caseIgnorable(int $cp): bool
+    {
+        return (bool) \IntlChar::hasBinaryProperty($cp, \IntlChar::PROPERTY_CASE_IGNORABLE);
+    }
+
+    /**
      * @return array{domain:string,canonical:string}|null null when not hashable
      */
     public static function canonicalize(string $raw): ?array
@@ -159,7 +214,7 @@ final class Email
         $domain = substr($s, $at + 1);
 
         // 3. domain: lowercase, strip one trailing dot, IDNA
-        $domain = mb_strtolower($domain, 'UTF-8');
+        $domain = self::lower($domain);
         if (substr($domain, -1) === '.') {
             $domain = substr($domain, 0, -1);
         }
@@ -180,7 +235,7 @@ final class Email
         } elseif (preg_match('/[^\x00-\x7F]/', $local)) {
             return 'unsupported';
         }
-        $local = mb_strtolower($local, 'UTF-8');
+        $local = self::lower($local);
 
         // 5. drop +tag (only when something remains before the +)
         $plus = strpos($local, '+');

@@ -65,7 +65,7 @@ final class UrlCheck
             return $r;
         }
 
-        $h = mb_strtolower($host, 'UTF-8');
+        $h = Email::lower($host);
         if (substr($h, -1) === '.') {
             $h = substr($h, 0, -1);
         }

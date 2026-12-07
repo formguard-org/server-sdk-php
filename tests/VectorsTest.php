@@ -123,4 +123,35 @@ final class VectorsTest extends TestCase
         $this->assertSame(Email::hash('a@x.com'), Email::hash("\u{1F}a@x.com\u{85}"));
         $this->assertNotSame(Email::hash('a@x.com'), Email::hash("\u{FEFF}a@x.com"), 'U+FEFF is not whitespace for str.strip()');
     }
+
+    /**
+     * Email::lower() follows Python str.lower() incl. Greek final sigma on every PHP version
+     * (mb_strtolower() only does so from PHP 8.3). Expected values from CPython str.lower().
+     */
+    public function testLowerMatchesPythonFinalSigma(): void
+    {
+        if (!class_exists('IntlChar')) {
+            $this->markTestSkipped('ext-intl missing');
+        }
+        $cases = [
+            ['ΣΊΣΥΦΟΣ', 'σίσυφος'],
+            ['Σ', 'σ'],
+            ['ΣΣ', 'σς'],
+            ['AΣ.', 'aς.'],
+            ['AΣ.b', 'aσ.b'],
+            ['AΣ\'', 'aς\''],
+            ['OΔΥΣΣΕΥΣ', 'oδυσσευς'],
+            ['AΣ́', 'aς́'],
+            ['ÁΣ', 'áς'],
+            ['ΣA', 'σa'],
+            ['1Σ', '1σ'],
+            ['aΣ1', 'aς1'],
+            ['xΣ-y', 'xς-y'],
+            ['ΣΑΣ@', 'σας@'],
+            ['ΚΑΛΗΜΈΡΑ', 'καλημέρα'],
+        ];
+        foreach ($cases as [$in, $want]) {
+            $this->assertSame($want, Email::lower($in), $in);
+        }
+    }
 }

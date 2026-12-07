@@ -8,6 +8,8 @@
 
 namespace FormGuard\Sdk\Check;
 
+use FormGuard\Sdk\Email;
+
 final class Lists
 {
     /** Used for edit-distance typo suggestions when top_domains.txt is missing. */
@@ -83,7 +85,7 @@ final class Lists
     public function isRole(string $local): bool
     {
         $set = $this->set('role_prefixes');
-        $l = mb_strtolower($local, 'UTF-8');
+        $l = Email::lower($local);
         $plus = strpos($l, '+');
         if ($plus !== false && $plus > 0) {
             $l = substr($l, 0, $plus);

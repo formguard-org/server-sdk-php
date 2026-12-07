@@ -29,7 +29,8 @@ edge cases:
   re-checks the mapped labels for general category S* and rejects them, as the reference
   does. Other IDNA2008 DISALLOWED classes are not re-checked; such domains are vanishingly
   rare in form input, and a mismatch only means token binding falls back to local checks.
-- PHP < 8.3 lowercases Greek final sigma differently from Python (no conditional casing).
+- `mb_strtolower()` before PHP 8.3 ignores the Greek final-sigma rule; the SDK lowercases via
+  `Email::lower()`, which applies it on every PHP version (needs ext-intl, like all non-ASCII input).
 
 ## Hashing (§2–3)
 
