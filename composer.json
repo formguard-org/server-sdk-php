@@ -1,0 +1,49 @@
+{
+    "name": "formguard/server-sdk",
+    "description": "FormGuard server-side verifier: email canonicalisation/hash, verdict token verification and local field checks (protocol v1).",
+    "type": "library",
+    "license": "MIT",
+    "homepage": "https://formguard.org",
+    "support": {
+        "issues": "https://github.com/formguard-org/formguard/issues",
+        "source": "https://github.com/formguard-org/formguard/tree/main/open/server-sdk/php"
+    },
+    "keywords": [
+        "form validation",
+        "email validation",
+        "disposable email",
+        "ed25519",
+        "wordpress",
+        "laravel",
+        "symfony",
+        "phone validation"
+    ],
+    "require": {
+        "php": ">=7.4",
+        "ext-mbstring": "*",
+        "ext-json": "*"
+    },
+    "suggest": {
+        "ext-intl": "Needed to hash email addresses with internationalised domains (IDNA UTS-46) or non-ASCII local parts (NFC).",
+        "ext-sodium": "Needed to verify verdict tokens (bundled with PHP >= 7.2)."
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^9.6"
+    },
+    "autoload": {
+        "psr-4": {
+            "FormGuard\\Sdk\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "FormGuard\\Sdk\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

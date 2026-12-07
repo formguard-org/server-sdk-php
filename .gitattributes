@@ -1,0 +1,5 @@
+# Keep tests and dev files out of the archives Composer downloads (Packagist dist zips).
+/tests export-ignore
+/phpunit.xml.dist export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore
