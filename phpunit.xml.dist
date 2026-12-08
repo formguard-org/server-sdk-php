@@ -9,4 +9,7 @@
             <directory>tests</directory>
         </testsuite>
     </testsuites>
+    <php>
+        <env name="FORMGUARD_V2" value="tests/fixtures/v2.json"/>
+    </php>
 </phpunit>

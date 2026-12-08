@@ -1,0 +1,385 @@
+{
+  "version": 1,
+  "emails": [
+    {
+      "input": "user@example.com",
+      "hashable": true,
+      "domain": "example.com",
+      "canonical": "user@example.com",
+      "hash": "b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514"
+    },
+    {
+      "input": "  User@Example.COM  ",
+      "hashable": true,
+      "domain": "example.com",
+      "canonical": "user@example.com",
+      "hash": "b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514"
+    },
+    {
+      "input": "user+newsletter@example.com",
+      "hashable": true,
+      "domain": "example.com",
+      "canonical": "user@example.com",
+      "hash": "b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514"
+    },
+    {
+      "input": "first.last@gmail.com",
+      "hashable": true,
+      "domain": "gmail.com",
+      "canonical": "firstlast@gmail.com",
+      "hash": "ed6c35e905a6daa500da471136a733ccccf446b294e80ae03a1d5d865fe1044c"
+    },
+    {
+      "input": "First.Last+shop@googlemail.com",
+      "hashable": true,
+      "domain": "googlemail.com",
+      "canonical": "firstlast@gmail.com",
+      "hash": "ed6c35e905a6daa500da471136a733ccccf446b294e80ae03a1d5d865fe1044c"
+    },
+    {
+      "input": "f.i.r.s.t@GMAIL.com",
+      "hashable": true,
+      "domain": "gmail.com",
+      "canonical": "first@gmail.com",
+      "hash": "232ec8dfa55f19dc369e056da0d8391fa70e2c3e2e972d088ddc88695712f841"
+    },
+    {
+      "input": "first.last@outlook.com",
+      "hashable": true,
+      "domain": "outlook.com",
+      "canonical": "first.last@outlook.com",
+      "hash": "a0abd3fe9215d746b3b41b945557993da5fc81d11aec8295abbe80b4c88461b5"
+    },
+    {
+      "input": "+tag@example.com",
+      "hashable": true,
+      "domain": "example.com",
+      "canonical": "+tag@example.com",
+      "hash": "4faaa023b91b71430c90fe9b49d10e1631ffd65974d0afb4478dcbab1f6212c1"
+    },
+    {
+      "input": "user@example.com.",
+      "hashable": true,
+      "domain": "example.com",
+      "canonical": "user@example.com",
+      "hash": "b4c9a289323b21a01c3e940f150eb9b8c542587f1abfd8f0e1cc1ffc5e475514"
+    },
+    {
+      "input": "jörg@müller.de",
+      "hashable": true,
+      "domain": "xn--mller-kva.de",
+      "canonical": "jörg@xn--mller-kva.de",
+      "hash": "953f2279574657ae88228c1cb5737e2bf79fdc13c578c4e0acb7456537176ac8"
+    },
+    {
+      "input": "JÖRG@MÜLLER.DE",
+      "hashable": true,
+      "domain": "xn--mller-kva.de",
+      "canonical": "jörg@xn--mller-kva.de",
+      "hash": "953f2279574657ae88228c1cb5737e2bf79fdc13c578c4e0acb7456537176ac8"
+    },
+    {
+      "input": "user@bücher.example",
+      "hashable": true,
+      "domain": "xn--bcher-kva.example",
+      "canonical": "user@xn--bcher-kva.example",
+      "hash": "db62323f2a86b51f9d021453bd387057b7d94e487e1ca0bc112fcff7f9784b22"
+    },
+    {
+      "input": "用户@例子.中国",
+      "hashable": true,
+      "domain": "xn--fsqu00a.xn--fiqs8s",
+      "canonical": "用户@xn--fsqu00a.xn--fiqs8s",
+      "hash": "cf14bd840c1ad375b30ee3bc7369435c29e8fad56993748051a4563b428714bc"
+    },
+    {
+      "input": "o'brien@example.ie",
+      "hashable": true,
+      "domain": "example.ie",
+      "canonical": "o'brien@example.ie",
+      "hash": "e26868db901d80db302fd874cb1ec46b84bff238584179ec598ce23f423e91b3"
+    },
+    {
+      "input": "\"quoted@local\"@example.com",
+      "hashable": true,
+      "domain": "example.com",
+      "canonical": "\"quoted@local\"@example.com",
+      "hash": "c6d1d6bbb8ece4194aa997e24899f54e72adecd0b7735c5357d132ca53635247"
+    },
+    {
+      "input": "user@sub.domain.co.uk",
+      "hashable": true,
+      "domain": "sub.domain.co.uk",
+      "canonical": "user@sub.domain.co.uk",
+      "hash": "2edc1d1e78cb7cd9147087275d200f5cb2301122c3ddcb7074049c05d7567429"
+    },
+    {
+      "input": "no-at-sign.example.com",
+      "hashable": false,
+      "domain": null,
+      "canonical": null,
+      "hash": null
+    },
+    {
+      "input": "@example.com",
+      "hashable": false,
+      "domain": null,
+      "canonical": null,
+      "hash": null
+    },
+    {
+      "input": "user@",
+      "hashable": false,
+      "domain": null,
+      "canonical": null,
+      "hash": null
+    },
+    {
+      "input": "user@exa mple.com",
+      "hashable": false,
+      "domain": null,
+      "canonical": null,
+      "hash": null
+    },
+    {
+      "input": "",
+      "hashable": false,
+      "domain": null,
+      "canonical": null,
+      "hash": null
+    },
+    {
+      "input": "user@example.com..",
+      "hashable": false,
+      "domain": null,
+      "canonical": null,
+      "hash": null
+    },
+    {
+      "input": "a@☃.com",
+      "hashable": false,
+      "domain": null,
+      "canonical": null,
+      "hash": null
+    },
+    {
+      "input": "a@😀.com",
+      "hashable": false,
+      "domain": null,
+      "canonical": null,
+      "hash": null
+    },
+    {
+      "input": "a@under_score.com",
+      "hashable": false,
+      "domain": null,
+      "canonical": null,
+      "hash": null
+    },
+    {
+      "input": "a@-lead.com",
+      "hashable": false,
+      "domain": null,
+      "canonical": null,
+      "hash": null
+    },
+    {
+      "input": "....@gmail.com",
+      "hashable": true,
+      "domain": "gmail.com",
+      "canonical": "....@gmail.com",
+      "hash": "d32bd4133dd6b2ed2976b7c816de136b1ce56b5ff0ca021f7ec651601541608a"
+    },
+    {
+      "input": "ΣΊΣΥΦΟΣ@example.gr",
+      "hashable": true,
+      "domain": "example.gr",
+      "canonical": "σίσυφος@example.gr",
+      "hash": "d765c955d9012f2aa2364449b59fbcc1117a9309ad26b9e0c3304abe2b350fa0"
+    }
+  ],
+  "values": [
+    {
+      "input": "+31 6 12345678",
+      "hash": "f2d2e14c43247c7893d175b09bc7e5395e4d8ce80c4c4e7a6c49b7584cc3782b",
+      "sendable": true
+    },
+    {
+      "input": "  06-12345678 ",
+      "hash": "6ad6fc64ea7c8ea40403c4f8f70572558456061ebd762fbd5c63131026bb1ff8",
+      "sendable": true
+    },
+    {
+      "input": "https://example.org/a?b=c",
+      "hash": "bcf5ab0d5495e862e1f54109fb46f57ca0901f58b00ead376a1df4a385d8a029",
+      "sendable": true
+    },
+    {
+      "input": "example.org",
+      "hash": "bfabc37432958b063360d3ad6461c9c4735ae7f8edd46592a5e0f01452b2e4b5",
+      "sendable": true
+    },
+    {
+      "input": "ümlaut.example/päth",
+      "hash": "4a0ca91895ac53bad13b29b9d0a2767cc65fb268f62e6854d9000d1993db9797",
+      "sendable": true
+    },
+    {
+      "input": "",
+      "hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "sendable": true
+    },
+    {
+      "input": "https://user@example.org/",
+      "hash": "d96a3c4ab7e01ba73bd43604f17c1bb89dd0c0d4ce9ec9ed0dbcfec8dcdab6fb",
+      "sendable": false
+    },
+    {
+      "input": "mailto:info@example.org",
+      "hash": "d7e5553c42c2a13e6335ddfc1ed9dd4b4fbecabbe6d2835c91a370f2ebed19cf",
+      "sendable": false
+    },
+    {
+      "input": "jan@example.org",
+      "hash": "a3ff11319b5ef6b1a80a92bc5fe5ee21120a07fb9fe6c901d8a7af3ac128b2d8",
+      "sendable": false
+    }
+  ],
+  "sites": [
+    {
+      "input": "example.com",
+      "site_domain": "example.com",
+      "public": true
+    },
+    {
+      "input": "Example.COM",
+      "site_domain": "example.com",
+      "public": true
+    },
+    {
+      "input": "www.example.com",
+      "site_domain": "example.com",
+      "public": true
+    },
+    {
+      "input": "WWW.Example.com.",
+      "site_domain": "example.com",
+      "public": true
+    },
+    {
+      "input": "www.www.example.com",
+      "site_domain": "www.example.com",
+      "public": true
+    },
+    {
+      "input": "shop.example.com",
+      "site_domain": "shop.example.com",
+      "public": true
+    },
+    {
+      "input": "www.shop.example.com",
+      "site_domain": "shop.example.com",
+      "public": true
+    },
+    {
+      "input": "www.com",
+      "site_domain": "www.com",
+      "public": true
+    },
+    {
+      "input": "wwwexample.com",
+      "site_domain": "wwwexample.com",
+      "public": true
+    },
+    {
+      "input": "müller.de",
+      "site_domain": "xn--mller-kva.de",
+      "public": true
+    },
+    {
+      "input": "www.Müller.de",
+      "site_domain": "xn--mller-kva.de",
+      "public": true
+    },
+    {
+      "input": "xn--mller-kva.de",
+      "site_domain": "xn--mller-kva.de",
+      "public": true
+    },
+    {
+      "input": "bücher.example",
+      "site_domain": "xn--bcher-kva.example",
+      "public": false
+    },
+    {
+      "input": "例子.中国",
+      "site_domain": "xn--fsqu00a.xn--fiqs8s",
+      "public": true
+    },
+    {
+      "input": "localhost",
+      "site_domain": "localhost",
+      "public": false
+    },
+    {
+      "input": "app.localhost",
+      "site_domain": "app.localhost",
+      "public": false
+    },
+    {
+      "input": "printer.local",
+      "site_domain": "printer.local",
+      "public": false
+    },
+    {
+      "input": "intranet",
+      "site_domain": "intranet",
+      "public": false
+    },
+    {
+      "input": "router.home.arpa",
+      "site_domain": "router.home.arpa",
+      "public": false
+    },
+    {
+      "input": "site.test",
+      "site_domain": "site.test",
+      "public": false
+    },
+    {
+      "input": "x.internal",
+      "site_domain": "x.internal",
+      "public": false
+    },
+    {
+      "input": "127.0.0.1",
+      "site_domain": "127.0.0.1",
+      "public": false
+    },
+    {
+      "input": "[::1]",
+      "site_domain": "::1",
+      "public": false
+    },
+    {
+      "input": "203.0.113.7",
+      "site_domain": "203.0.113.7",
+      "public": false
+    },
+    {
+      "input": "under_score.com",
+      "site_domain": null,
+      "public": false
+    },
+    {
+      "input": "",
+      "site_domain": null,
+      "public": false
+    },
+    {
+      "input": "example.com..",
+      "site_domain": null,
+      "public": false
+    }
+  ]
+}
