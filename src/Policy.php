@@ -1,14 +1,20 @@
 <?php
 /**
- * Site rules: which reasons block a submission.
+ * Site rules: which of the API's reasons block a submission — the one blocking table of
+ * open/spec/README.md §5. The SDK keeps no list of "hard" reasons of its
+ * own; the decision is driven by the API's status, exactly as the browser script does it
+ * (open/widget/src/verdict.ts blockingReasons()/riskyRule(), defaults from
+ * open/widget/src/config.ts defaults()); ported from
+ * open/server-sdk/python/src/formguard_verify/policy.py:
  *
- * The same rules apply to local results and to API verdicts carried in a token, so a site
- * that does not block free-mail providers is not overruled by an API verdict.
+ *  - `invalid` always blocks, for all its reasons except the informational `free_provider`
+ *    (no reason given: `invalid`);
+ *  - `risky` blocks for the reasons whose site rule is on; a risky reason not in the table
+ *    (added later) blocks only with block_risky; `free_provider` never blocks;
+ *  - `valid` and `unknown` never block.
  *
- * Reason classes:
- *  - hard: the value is unusable (syntax, unparseable, domain_not_found, ...) — always blocks
- *  - ruled: blocks only when the matching rule is on (disposable, role_account, ...)
- *  - other API reasons: block when the API status is `invalid`, or `risky` with block_risky
+ * Unknown rule names (also the v1 block_role / block_gibberish, removed with their reasons) are
+ * accepted and ignored.
  *
  * @license MIT
  */
@@ -17,47 +23,43 @@ namespace FormGuard\Sdk;
 
 final class Policy
 {
-    public const HARD = [
-        'email' => ['syntax', 'domain_not_found', 'no_mx', 'null_mx'],
-        'phone' => ['unparseable', 'invalid_for_region', 'too_short', 'too_long', 'country_not_allowed'],
-        'url' => ['syntax', 'unsupported_scheme', 'domain_not_found', 'private_address'],
-    ];
-
-    /** reason => rule name */
+    /** Risky reasons and their rules per field type (spec §5 table). */
     public const RULED = [
-        'disposable' => 'block_disposable',
-        'role_account' => 'block_role',
-        'free_provider' => 'block_free',
-        'typo_suspected' => 'block_typos',
-        'voip' => 'block_voip',
-        'premium_rate' => 'block_premium_rate',
-        'parked_domain' => 'block_parked',
-        'gibberish' => 'block_gibberish',
-        'unreachable' => 'block_unreachable',
+        'email' => ['typo_suspected' => 'block_typos', 'parked_domain' => 'block_parked'],
+        'phone' => ['premium_rate' => 'block_premium_rate', 'voip' => 'block_voip'],
+        'url' => ['unreachable' => 'block_unreachable', 'parked_domain' => 'block_parked'],
     ];
 
+    /** Spec §5 defaults (the same as the widget's). */
     public const DEFAULTS = [
-        'block_disposable' => true,
-        'block_role' => false,
-        'block_free' => false,
         'block_typos' => true,
-        'block_voip' => false,
         'block_premium_rate' => true,
         'block_parked' => false,
-        'block_gibberish' => false,
+        'block_voip' => false,
         'block_unreachable' => false,
         'block_risky' => false,
     ];
+
+    private const INFORMATIONAL = ['free_provider'];
 
     /** @var array<string,bool> */
     private $rules;
 
     /**
-     * @param array<string,bool> $rules overrides of DEFAULTS
+     * @param array<string,mixed> $rules overrides of DEFAULTS (snake_case, or the Node SDK's camelCase)
      */
     public function __construct(array $rules = [])
     {
-        $this->rules = array_merge(self::DEFAULTS, array_map('boolval', array_intersect_key($rules, self::DEFAULTS)));
+        $this->rules = self::DEFAULTS;
+        foreach ($rules as $k => $v) {
+            $k = strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', (string) $k));
+            if ($k === 'block_typo') {
+                $k = 'block_typos'; // the widget's name (blockTypo)
+            }
+            if (array_key_exists($k, self::DEFAULTS) && $v !== null) {
+                $this->rules[$k] = (bool) $v;
+            }
+        }
     }
 
     public function rule(string $name): bool
@@ -66,41 +68,31 @@ final class Policy
     }
 
     /**
-     * Reasons that block, given the field type, reason codes and (optional) API status.
+     * Reasons that block (empty = accept), from the API's status and reasons for a field.
      *
      * @param string[] $reasons
-     * @param array<string,mixed> $details local check details (typo_source)
-     * @return string[] blocking reasons, empty = accept
+     * @return string[]
      */
-    public function blocking(string $type, array $reasons, ?string $apiStatus = null, array $details = []): array
+    public function blocking(string $type, array $reasons, ?string $apiStatus = null): array
     {
-        if ($apiStatus === 'unknown') {
-            return []; // §5: unknown never blocks
-        }
-        $hard = self::HARD[$type] ?? [];
         $out = [];
-        $unclassified = [];
-        foreach ($reasons as $reason) {
-            if (in_array($reason, $hard, true)) {
-                $out[] = $reason;
-            } elseif (isset(self::RULED[$reason])) {
-                // Edit-distance typo guesses are suggestions only; only typo-map hits block.
-                if ($reason === 'typo_suspected' && ($details['typo_source'] ?? 'map') !== 'map') {
-                    continue;
+        if ($apiStatus === 'invalid') {
+            foreach ($reasons as $r) {
+                if (!in_array($r, self::INFORMATIONAL, true)) {
+                    $out[] = $r;
                 }
-                if ($this->rule(self::RULED[$reason])) {
-                    $out[] = $reason;
+            }
+            return $out ? array_values(array_unique($out)) : ['invalid'];
+        }
+        if ($apiStatus === 'risky') {
+            $table = self::RULED[$type] ?? [];
+            foreach ($reasons as $r) {
+                if (!in_array($r, self::INFORMATIONAL, true) && $this->rule($table[$r] ?? 'block_risky')) {
+                    $out[] = $r;
                 }
-            } else {
-                $unclassified[] = $reason;
             }
+            return array_values(array_unique($out));
         }
-        if ($apiStatus === 'invalid' || ($apiStatus === 'risky' && $this->rule('block_risky'))) {
-            $out = array_merge($out, $unclassified);
-            if (!$out && $apiStatus === 'invalid' && !$reasons) {
-                $out[] = 'invalid';
-            }
-        }
-        return array_values(array_unique($out));
+        return []; // valid, unknown (§5: never blocks)
     }
 }

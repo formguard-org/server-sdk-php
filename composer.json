@@ -1,6 +1,6 @@
 {
     "name": "formguard/server-sdk",
-    "description": "FormGuard server-side verifier: email canonicalisation/hash, verdict token verification and local field checks (protocol v1).",
+    "description": "FormGuard server-side verifier. The FormGuard API checks email, phone and URL fields; this SDK only verifies the signed result (Ed25519 token) on your server, bound to the submitted values.",
     "type": "library",
     "license": "MIT",
     "homepage": "https://formguard.org",
@@ -11,12 +11,11 @@
     "keywords": [
         "form validation",
         "email validation",
-        "disposable email",
         "ed25519",
         "wordpress",
         "laravel",
         "symfony",
-        "phone validation"
+        "spam protection"
     ],
     "require": {
         "php": ">=7.4",

@@ -10,8 +10,10 @@ final class FieldVerdict
 {
     public const BOUND = 'bound';                 // entry found, hash matches
     public const MISSING = 'missing';             // no entry with this name
+    public const TYPE_MISMATCH = 'type_mismatch'; // entry found, but the API checked it as another type (`t`)
     public const HASH_MISMATCH = 'hash_mismatch'; // entry found, value changed after the check
-    public const UNHASHABLE = 'unhashable';       // value cannot be hashed (syntax error, or no ext-intl): binding skipped
+    public const DOMAIN_MISMATCH = 'domain_mismatch'; // email hash matches, but the API checked another domain (`d`)
+    public const UNHASHABLE = 'unhashable';       // email cannot be hashed (spec §2; or no ext-intl): never binds
     public const EMPTY_VALUE = 'empty';           // nothing submitted: nothing to bind
 
     /** @var string */
@@ -37,7 +39,7 @@ final class FieldVerdict
     /** True when this field blocks acceptance of the token. */
     public function isProblem(): bool
     {
-        if ($this->binding === self::MISSING || $this->binding === self::HASH_MISMATCH) {
+        if (in_array($this->binding, [self::MISSING, self::TYPE_MISMATCH, self::HASH_MISMATCH, self::DOMAIN_MISMATCH, self::UNHASHABLE], true)) {
             return true;
         }
         return $this->binding === self::BOUND && !$this->statusAccepted;

@@ -6,13 +6,13 @@
 namespace FormGuard\Sdk\Token;
 
 /**
- * Result of verifying a verdict token (protocol v1 §6).
+ * Result of verifying a verdict token (spec §6, token v2).
  *
  * Token-level reasons (token unusable, caller falls back to fail_mode):
  *   malformed, sodium_missing, unknown_kid, bad_signature, bad_version, not_yet_valid,
- *   expired, site_key_mismatch
+ *   expired, site_mismatch, site_key_mismatch
  * Field-level reasons (token valid, but a field is not covered or not accepted):
- *   field_missing, hash_mismatch, status_rejected
+ *   field_missing, type_mismatch, hash_mismatch, domain_mismatch, unhashable, status_rejected
  */
 final class VerifyResult
 {
@@ -49,7 +49,7 @@ final class VerifyResult
     public static function tokenReasons(): array
     {
         return ['malformed', 'sodium_missing', 'unknown_kid', 'bad_signature', 'bad_version',
-            'not_yet_valid', 'expired', 'site_key_mismatch'];
+            'not_yet_valid', 'expired', 'site_mismatch', 'site_key_mismatch'];
     }
 
     public function field(string $name): ?FieldVerdict

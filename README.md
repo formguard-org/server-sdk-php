@@ -1,8 +1,20 @@
 # FormGuard PHP server SDK
 
-Server-side half of [FormGuard protocol v1](https://github.com/formguard-org/formguard/blob/main/open/spec/README.md): email canonicalisation and
-hashing, offline verification of the signed verdict token, and the local field checks that
-run when no token is available. MIT licence, PHP ≥ 7.4, no required dependencies.
+```php
+$d = FormGuard\Sdk\FormGuard::verify($_POST, 'example.com');
+if ($d->blocked()) { http_response_code(422); echo json_encode($d->errors()); exit; }
+// ... handle the submission
+```
+
+Optional server-side verification of the signed result (`formguard_token`) the FormGuard browser
+script adds to your form. Every verdict comes from the FormGuard API, carried in the token and
+verified locally here (Ed25519). The SDK checks nothing on its own: an email address without a
+usable `@domain` (no `@`, nothing before or after it, or a domain that is not a valid host name)
+blocks with reason `syntax` only when the form carries a valid token (the browser script ran and
+could not have sent it); without one it is treated like any field without a verdict (fail open
+by default). The public keys are downloaded once a
+day; that request carries no visitor data. MIT licence,
+PHP ≥ 7.4, no required dependencies.
 
 ```
 composer require formguard/server-sdk
@@ -11,102 +23,114 @@ composer require formguard/server-sdk
 | Extension | Needed for |
 |---|---|
 | `mbstring` | required |
-| `sodium` (bundled since PHP 7.2) | verifying tokens; without it every token is rejected with reason `sodium_missing` |
-| `intl` (optional) | hashing addresses with a non-ASCII domain (IDNA UTS-46, non-transitional) or a non-ASCII local part (NFC) |
+| `sodium` (bundled since PHP 7.2) | verifying tokens; without it every token is `sodium_missing` |
+| `intl` (optional) | binding email addresses with a non-ASCII domain or local part, and IDN site domains |
+| `posix` (optional) | the key cache directory: checking that it is yours (without it and without APCu, keys are kept for one request only) |
+| `apcu` (optional) | sharing the keys between processes in memory, when you turn it on (`'apcu' => true`) |
 
-**Without ext-intl** only ASCII addresses can be hashed. A non-ASCII address is then
-"unsupported" (`Email::isUnsupported()`), the verifier marks the field `unhashable` and skips
-token binding for it, and the local checks decide. Nothing is ever hashed differently from the
-spec: an address is either hashed exactly per §2 or not at all.
+## What `FormGuard::verify()` does
 
-### Known differences from the Python reference
-
-Checked by a differential run against `open/spec/gen_vectors.py`: all 28 email vectors and
-6 value vectors in `open/spec/vectors.json` match, including `user@example.com..` (two
-trailing dots), which the reference and this SDK both reject as not hashable. Remaining
-edge cases:
-- ICU's UTS-46 accepts symbol code points that IDNA2008 disallows (☃, emoji); the SDK
-  re-checks the mapped labels for general category S* and rejects them, as the reference
-  does. Other IDNA2008 DISALLOWED classes are not re-checked; such domains are vanishingly
-  rare in form input, and a mismatch only means token binding falls back to local checks.
-- `mb_strtolower()` before PHP 8.3 ignores the Greek final-sigma rule; the SDK lowercases via
-  `Email::lower()`, which applies it on every PHP version (needs ext-intl, like all non-ASCII input).
-
-## Hashing (§2–3)
-
-```php
-use FormGuard\Sdk\Email;
-use FormGuard\Sdk\Hash;
-
-Email::canonicalize('First.Last+shop@googlemail.com');
-// ['domain' => 'googlemail.com', 'canonical' => 'firstlast@gmail.com']
-Hash::email('First.Last+shop@googlemail.com'); // sha256 hex of the canonical address
-Hash::value(' +31 6 12345678 ');               // phone / URL: sha256 of the trimmed value
-```
-
-## Verifying a token (§6)
+1. Reads `formguard_token` from the form and verifies it: signature (keys from
+   `https://api.formguard.org/v1/keys.json`, cached for 24 h — see [Key cache](#key-cache) —,
+   refetched once on an unknown key id, at most one fetch per 10 min), `v` 2, time window (60 s skew), site domain
+   (`sd` must equal your configured domain after spec §4.1 normalisation: lowercased, IDNA
+   A-label, one leading `www.` stripped when a dot remains; `www.example.com` and `example.com`
+   are one site).
+2. For each protected field, checks that the submitted value is the one the API checked (hash
+   binding; for an email also the domain the API checked, the token's `d`) and applies the
+   spec's blocking table (`open/spec/README.md` §5) to the API's status: `invalid` always blocks,
+   `risky` only for reasons whose rule is on, `valid` and `unknown` never. An email address that
+   cannot be hashed (no `@`, invalid domain) blocks with `syntax` when the token is valid; with no
+   valid token it follows the fail mode below, like any field without a verdict.
+3. A field without a usable verdict (no token, expired, value changed): `fail_mode` `open`
+   (default) lets it pass; `closed` blocks it with a "please submit again" message.
 
 ```php
-use FormGuard\Sdk\Token\KeySet;
-use FormGuard\Sdk\Token\Verifier;
-
-$keys = KeySet::fromJson($cachedKeysJson); // {"v":1,"alg":"Ed25519","keys":{kid: b64url}} from GET {api}/v1/keys.json, cache 24 h
-$verifier = new Verifier($keys, 'fg_pub_yoursitekey'); // 60 s clock skew by default
-
-$result = $verifier->verify($_POST['formguard_token'] ?? '', [
-    ['name' => 'your-email', 'type' => 'email', 'value' => $_POST['your-email']],
-    ['name' => 'phone',      'type' => 'phone', 'value' => $_POST['phone']],
-], ['valid', 'unknown']); // statuses you accept; 'unknown' is always accepted (§5)
-
-$result->accepted;      // bool
-$result->reason;        // 'ok' or a reason below
-$result->tokenValid();  // signature, time window and site key are fine
-$result->field('your-email')->binding; // bound | missing | hash_mismatch | unhashable | empty
-$result->field('your-email')->status;  // API status for a bound field
-$result->field('your-email')->reasons; // API reason codes
+$d = FormGuard::verify($_POST, 'example.com', [
+    'fields'    => ['email' => 'email', 'phone' => 'phone', 'website' => 'url'], // recommended
+    'fail_mode' => 'closed',
+    'rules'     => ['block_parked' => true],
+]);
+$d->accepted;                 // bool (also $d->blocked())
+$d->errors();                 // ['email' => 'This looks like a temporary inbox. …']
+$d->reasons;                  // [['field' => 'email', 'reason' => 'disposable']]
+$d->field('email');           // FieldOutcome: accepted, blocking, status, reasons, source, binding, message
+$d->message;                  // form-level message (fail_mode closed, no token, nothing to attach it to)
+$d->tokenValid; $d->tokenReason;
 ```
 
-Token-level reasons (token unusable — follow your `fail_mode`): `malformed`,
-`sodium_missing`, `unknown_kid` (refresh keys.json once, then retry), `bad_signature`,
-`bad_version`, `not_yet_valid`, `expired`, `site_key_mismatch`.
-Field-level reasons (token authentic, a field not covered/accepted): `field_missing`,
-`hash_mismatch`, `status_rejected`. Empty fields need no token entry.
+Without `fields`, the fields named in the authentic token are verified. List your fields so a
+bot cannot leave one out of the token. Messages come from `open/spec/messages.json` (the same
+words as the browser script) in the visitor's language (`Accept-Language`; force one with
+`lang`, override texts by key with `messages`).
 
-## Local checks (§7)
+| Option | Default | |
+|---|---|---|
+| `fields` | from the token | `[name => 'email'\|'phone'\|'url']` |
+| `fail_mode` | `open` | `open` \| `closed` |
+| `rules` | `Policy::DEFAULTS` | spec §5, for `risky` verdicts only (`invalid` always blocks, `free_provider` never): `block_typo` (on), `block_premium_rate` (on), `block_parked`, `block_voip`, `block_unreachable`, `block_risky` (off; any risky reason not in the table). The same rules as the browser script; its camelCase names (`blockTypo`) and the older `block_typos` are also accepted |
+| `lang`, `messages` | `Accept-Language`, built in | |
+| `keys` | shared `KeyStore` | `KeyStore`, `KeySet` or a keys.json document |
+| `api_base` | `https://api.formguard.org` | |
+
+`FormGuard::verifyFields($token, [['name'=>…,'type'=>…,'value'=>…]], 'example.com', $options)`
+is the same with explicit fields.
+
+### Key cache
+
+A PHP request does not keep memory between requests, so the keys are kept in the first of:
+
+1. the directory you pass as `cache_dir`: `'keys' => new KeyStore(['cache_dir' => '/var/lib/myapp/formguard'])`;
+2. APCu, only when you turn it on with `'apcu' => true` and the extension is loaded and enabled
+   (`apc.enabled`; on the command line also `apc.enable_cli`);
+3. the directory `formguard-<uid>` in `sys_get_temp_dir()`, where `<uid>` is the user id the PHP
+   process runs as (e.g. `/tmp/formguard-33`);
+4. without any of these: memory, which in PHP lasts one request, so every request fetches the
+   keys again.
+
+A cache directory is created with mode 0700 when it is missing, and files in it are written
+0600. It is only used when it is a real directory (not a symlink) owned by the PHP process's
+user and not writable by group or others, and a file in it is only read when it is a regular
+file with the same owner and also not writable by group or others. Anything else is ignored and
+nothing is written there: if another user of the machine creates `formguard-<uid>` first, the
+store refuses it and keeps the keys in memory. Checking the owner needs ext-posix; without it no
+directory is used.
+
+APCu is off unless you turn it on: its memory is shared by all PHP-FPM pools of one PHP-FPM
+master, so code of other people in another pool of the same master could read or replace the
+cached keys. Turn it on only when the PHP-FPM master is yours alone:
+`'keys' => new KeyStore(['apcu' => true])`.
+`'cache_dir' => false` turns off the directory.
+
+## Security notes
+
+- **List your fields** (`'fields' => [...]`). Without it the SDK verifies the fields the token names,
+  and a token's field names are whatever the browser (or a bot) sent to the API: a bot can get a
+  token for a harmless name and submit your real field unchecked. Do not trust token field names.
+- **`'fail_mode' => 'open'` (the default) gives no protection against scripted clients.** A bot that
+  posts the form without a token, or with a broken one, passes. Use `'closed'` if a token must be
+  present. Even then a token only proves that the API checked exactly these values for your site
+  domain, not that a human used your form (`sd` comes from a header any non-browser client can
+  set; spec §6).
+
+## Low level
 
 ```php
-use FormGuard\Sdk\Check\{Lists, EmailCheck, PhoneCheck, UrlCheck};
-use FormGuard\Sdk\Policy;
+use FormGuard\Sdk\Token\{KeySet, KeyStore, Verifier};
 
-$lists = Lists::fromDirectory('/path/to/formguard/lists'); // open/lists/; missing files = empty
-$r = (new EmailCheck($lists))->check('john@gmial.com');
-$r->status;     // valid | invalid | risky
-$r->reasons;    // ['typo_suspected']
-$r->suggestion; // 'gmail.com'
-
-$policy = new Policy(['block_disposable' => true, 'block_role' => false]);
-$policy->blocking('email', $r->reasons, null, $r->details); // reasons that block under your rules
+$keys = (new KeyStore())->keySet();          // or KeySet::fromJson($keysJson)
+$r = (new Verifier($keys, 'example.com'))->verify($token, $fields, ['valid', 'unknown']);
+$r->accepted; $r->reason; $r->tokenValid();
+$r->field('email')->binding;                 // bound | missing | type_mismatch | hash_mismatch | domain_mismatch | unhashable | empty
 ```
 
-- **Email**: pragmatic syntax (Unicode letters/numbers in local part and domain allowed;
-  quoted local parts allowed; IP literals, dotless domains and comments rejected),
-  `disposable` (domain or any parent domain listed), `role_account`, `free_provider`,
-  `typo_suspected` with a suggestion — from the typo map, or a top domain at edit distance 1.
-  Only typo-map hits block (rule `block_typos`); edit-distance guesses are suggestions.
-- **Phone — basic plausibility only, not libphonenumber**: allowed characters, digit count
-  (6–15, international 7–15), a known country calling code for international numbers, and a
-  coarse allowed-countries rule by calling code (shared codes like +1 cannot be told apart).
-  Region validity and line type (mobile/VoIP) come only from the API.
-- **URL**: syntax, `unsupported_scheme` (only http/https; a missing scheme is fine),
-  `private_address` (localhost, `.local` etc., and IP literals in one explicit range table
-  shared with the Node and Python SDKs: 0/8, 10/8, 100.64/10 CGNAT, 127/8, 169.254/16,
-  172.16/12, 192.0.0/24, documentation 192.0.2/24, 198.51.100/24, 203.0.113/24, 192.88.99/24,
-  192.168/16, benchmarking 198.18/15, multicast 224/4, reserved 240/4; IPv6 ::, ::1, 100::/64,
-  2001:db8::/32, ULA fc00::/7, link-local fe80::/10, multicast ff00::/8; an IPv4-mapped IPv6
-  address is judged by its IPv4 part). PHP's `FILTER_FLAG_NO_PRIV_RANGE`/`NO_RES_RANGE` are
-  not used: their coverage differs between PHP versions (8.3 misses CGNAT, multicast,
-  documentation, benchmarking and mapped addresses). `UrlCheck::isPrivateIp()` is public.
-- Name heuristics and `gibberish` are browser-only for now.
+Token reasons: `malformed`, `sodium_missing`, `unknown_kid`, `bad_signature`, `bad_version`,
+`not_yet_valid`, `expired`, `site_mismatch`; field reasons:
+`field_missing`, `type_mismatch`, `hash_mismatch`, `domain_mismatch`, `unhashable`, `status_rejected`. Hashing (spec §2–3): `Email::canonicalize()`,
+`Hash::email()`, `Hash::value()`; without ext-intl only ASCII addresses can be bound (others are
+`unhashable` for the low-level verifier, never hashed differently from the spec; `FormGuard::verify()`
+treats them as "no verdict", fail_mode, not as a syntax error). PHP's `mb_strtolower()` before 8.3 ignores
+the Greek final sigma; `Email::lower()` applies it.
 
 ## Tests
 
@@ -114,7 +138,7 @@ $policy->blocking('email', $r->reasons, null, $r->details); // reasons that bloc
 composer install && vendor/bin/phpunit
 ```
 
-Runs every vector in `open/spec/vectors.json` (with and without intl), the token cases
-(valid, expired, not yet valid, wrong site key, tampered payload/signature, other key, hash
-mismatch, missing field, unknown kid, status rules, malformed) and each local check against
-the small fixture lists in `tests/fixtures/lists/`.
+Spec vectors (`open/spec/vectors.json`), the token cases shared with the Node and Python SDKs
+(`open/server-sdk/testdata/v2.json`, generated by `testdata/gen_v2.py`), `FormGuard::verify()`,
+the key cache (directory, ownership and mode checks, APCu when loaded), and a check that `src/messages.json` equals `open/spec/messages.json`
+(refresh: `cp open/spec/messages.json open/server-sdk/php/src/messages.json`).

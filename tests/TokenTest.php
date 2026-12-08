@@ -12,7 +12,8 @@ use PHPUnit\Framework\TestCase;
 
 final class TokenTest extends TestCase
 {
-    private const SITE = 'fg_pub_testsite0000000';
+    private const SITE = 'example.com';
+    private const KEY = 'fg_pub_testsite0000000';
     private const NOW = 1765100100;
 
     /** @var string */
@@ -39,9 +40,10 @@ final class TokenTest extends TestCase
     private function payload(array $override = []): array
     {
         return array_merge([
-            'v' => 1, 'kid' => 'k1', 'sk' => self::SITE, 'iat' => self::NOW - 100, 'exp' => self::NOW + 1700,
+            'v' => 2, 'kid' => 'k1', 'sd' => self::SITE, 'iat' => self::NOW - 100, 'exp' => self::NOW + 1700,
             'f' => [
-                ['n' => 'your-email', 't' => 'email', 'h' => Email::hash('First.Last@Gmail.com'), 's' => 'valid', 'r' => []],
+                ['n' => 'your-email', 't' => 'email', 'h' => Email::hash('First.Last@Gmail.com'), 'd' => 'gmail.com',
+                    's' => 'valid', 'r' => []],
                 ['n' => 'tel', 't' => 'phone', 'h' => Hash::value('+31 6 12345678'), 's' => 'valid', 'r' => []],
             ],
         ], $override);
@@ -50,13 +52,13 @@ final class TokenTest extends TestCase
     private function verifier(int $now = self::NOW): Verifier
     {
         $keys = new KeySet(['k1' => Base64Url::encode(self::$public)]);
-        return new Verifier($keys, self::SITE, 60, static function () use ($now) {
+        return new Verifier($keys, self::SITE, null, 60, static function () use ($now) {
             return $now;
         });
     }
 
     /** @return array<int,array{name:string,type:string,value:string}> */
-    private function fields(string $email = 'firstlast+x@googlemail.com', string $tel = ' +31 6 12345678 '): array
+    private function fields(string $email = 'firstlast+x@gmail.com', string $tel = ' +31 6 12345678 '): array
     {
         return [
             ['name' => 'your-email', 'type' => 'email', 'value' => $email],
@@ -89,13 +91,32 @@ final class TokenTest extends TestCase
         $this->assertTrue($this->verifier()->verify($tok, $this->fields())->accepted);
     }
 
-    public function testWrongSiteKey(): void
+    public function testWrongSite(): void
     {
-        $tok = self::sign($this->payload(['sk' => 'fg_pub_someoneelse']));
-        $r = $this->verifier()->verify($tok, $this->fields());
+        $r = $this->verifier()->verify(self::sign($this->payload(['sd' => 'other.example'])), $this->fields());
         $this->assertFalse($r->accepted);
+        $this->assertSame('site_mismatch', $r->reason);
+        $this->assertFalse($r->tokenValid());
+        // sd is already a site domain: compared as-is, only the configured value is normalised
+        $this->assertSame('site_mismatch', $this->verifier()->verify(self::sign($this->payload(['sd' => 'WWW.Example.com'])), $this->fields())->reason);
+        $v = new Verifier(new KeySet(['k1' => Base64Url::encode(self::$public)]), 'WWW.Example.com.', null, 60, static function () {
+            return self::NOW;
+        });
+        $this->assertTrue($v->verify(self::sign($this->payload()), $this->fields())->accepted);
+    }
+
+    public function testSiteKeyIsOptional(): void
+    {
+        $clock = static function () {
+            return self::NOW;
+        };
+        $withKey = new Verifier(new KeySet(['k1' => Base64Url::encode(self::$public)]), 'www.example.com', self::KEY, 60, $clock);
+        $this->assertTrue($withKey->verify(self::sign($this->payload(['sk' => self::KEY])), $this->fields())->accepted);
+        $r = $withKey->verify(self::sign($this->payload(['sk' => 'fg_pub_someoneelse'])), $this->fields());
         $this->assertSame('site_key_mismatch', $r->reason);
         $this->assertFalse($r->tokenValid());
+        $this->assertSame('site_key_mismatch', $withKey->verify(self::sign($this->payload()), $this->fields())->reason);
+        $this->assertTrue($this->verifier()->verify(self::sign($this->payload(['sk' => 'fg_pub_someoneelse'])), $this->fields())->accepted);
     }
 
     public function testTamperedPayload(): void
@@ -176,7 +197,7 @@ final class TokenTest extends TestCase
 
     public function testBadVersion(): void
     {
-        $this->assertSame('bad_version', $this->verifier()->verify(self::sign($this->payload(['v' => 2])), $this->fields())->reason);
+        $this->assertSame('bad_version', $this->verifier()->verify(self::sign($this->payload(['v' => 1])), $this->fields())->reason);
     }
 
     public function testMalformed(): void
@@ -188,20 +209,42 @@ final class TokenTest extends TestCase
         }
     }
 
-    public function testUnhashableEmailSkipsBinding(): void
+    public function testUnhashableEmailNeverBinds(): void
     {
-        // syntax error: binding skipped (local checks reject it), not a token failure
         $r = $this->verifier()->verify(self::sign($this->payload()), $this->fields('not-an-email'));
         $this->assertSame(FieldVerdict::UNHASHABLE, $r->field('your-email')->binding);
-        $this->assertTrue($r->accepted);
+        $this->assertSame([false, 'unhashable', true], [$r->accepted, $r->reason, $r->tokenValid()]);
+        $p = $this->payload();
+        $p['f'][0]['h'] = '';
+        $this->assertSame('unhashable', $this->verifier()->verify(self::sign($p), $this->fields('a@'))->reason);
+    }
+
+    public function testEmailDomainBinding(): void
+    {
+        // googlemail.com and gmail.com addresses share a hash, but the API checked another domain
+        $r = $this->verifier()->verify(self::sign($this->payload()), $this->fields('firstlast@googlemail.com'));
+        $this->assertSame([false, 'domain_mismatch', FieldVerdict::DOMAIN_MISMATCH],
+            [$r->accepted, $r->reason, $r->field('your-email')->binding]);
+        $p = $this->payload();
+        unset($p['f'][0]['d']);
+        $this->assertSame('domain_mismatch', $this->verifier()->verify(self::sign($p), $this->fields())->reason);
+        $p['f'][0]['d'] = null;
+        $this->assertSame('domain_mismatch', $this->verifier()->verify(self::sign($p), $this->fields())->reason);
+        $p['f'][0]['d'] = 'GMAIL.com';
+        $this->assertTrue($this->verifier()->verify(self::sign($p), $this->fields())->accepted);
+        $this->assertSame('hash_mismatch', $this->verifier()->verify(self::sign($this->payload()), $this->fields('x@mailinator.com'))->reason);
     }
 
     public function testNoIntlSkipsBindingForIdn(): void
     {
         $p = $this->payload();
         $p['f'][0]['h'] = Email::hash('jörg@müller.de');
+        $p['f'][0]['d'] = 'xn--mller-kva.de';
         $tok = self::sign($p);
         $this->assertSame(FieldVerdict::BOUND, $this->verifier()->verify($tok, $this->fields('jörg@müller.de'))->field('your-email')->binding);
+        $p['f'][0]['d'] = 'müller.de';
+        $this->assertSame(FieldVerdict::DOMAIN_MISMATCH,
+            $this->verifier()->verify(self::sign($p), $this->fields('jörg@müller.de'))->field('your-email')->binding);
         Email::$forceNoIntl = true;
         try {
             $r = $this->verifier()->verify($tok, $this->fields('jörg@müller.de'));

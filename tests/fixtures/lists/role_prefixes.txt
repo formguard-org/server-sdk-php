@@ -1,4 +1,0 @@
-info
-admin
-noreply
-sales
