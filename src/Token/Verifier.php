@@ -205,6 +205,9 @@ final class Verifier
             $fv->status = is_string($e['s'] ?? null) ? $e['s'] : 'unknown';
             $fv->reasons = isset($e['r']) && is_array($e['r']) ? array_values(array_filter($e['r'], 'is_string')) : [];
             $fv->statusAccepted = in_array($fv->status, $acceptStatuses, true);
+            if ($type === 'phone' && is_string($e['c'] ?? null) && preg_match('/^[A-Z]{2}$/', $e['c'])) {
+                $fv->country = $e['c'];
+            }
             return $fv;
         }
         if ($sameHash) {

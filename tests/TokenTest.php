@@ -267,4 +267,22 @@ final class TokenTest extends TestCase
         $this->assertTrue(KeySet::fromJson('{"v":1,"alg":"Ed25519","keys":{"k1":"tooshort"}}')->isEmpty());
         $this->assertTrue(KeySet::fromJson('nonsense')->isEmpty());
     }
+
+    public function testPhoneCountry(): void
+    {
+        // Token `c` (spec §6, 2026-12-08): the phone number's country, exposed as $country.
+        $with = function (int $i, $c): string {
+            $p = $this->payload();
+            $p['f'][$i]['c'] = $c;
+            return self::sign($p);
+        };
+        $r = $this->verifier()->verify($with(1, 'NL'), $this->fields());
+        $this->assertSame('NL', $r->field('tel')->country);
+        $this->assertNull($r->field('your-email')->country);
+        $this->assertNull($this->verifier()->verify(self::sign($this->payload()), $this->fields())->field('tel')->country);
+        foreach (['nl', 'NLD', 31, null] as $bad) {
+            $this->assertNull($this->verifier()->verify($with(1, $bad), $this->fields())->field('tel')->country);
+        }
+        $this->assertNull($this->verifier()->verify($with(0, 'NL'), $this->fields())->field('your-email')->country);
+    }
 }

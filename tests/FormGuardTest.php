@@ -683,6 +683,10 @@ final class FormGuardTest extends TestCase
         $this->assertSame(['invalid'], $p->blocking('url', [], 'invalid'));
         $this->assertSame(['invalid'], $p->blocking('email', ['free_provider'], 'invalid'));
         $this->assertSame(['disposable'], $p->blocking('email', ['disposable', 'free_provider'], 'invalid'));
+        // "use my address anyway" (spec §5.1): typo_confirmed is informational
+        $this->assertSame(['domain_not_found'], $p->blocking('email', ['domain_not_found', 'typo_confirmed'], 'invalid'));
+        $this->assertSame([], $p->blocking('email', ['typo_confirmed'], 'valid'));
+        $this->assertSame([], (new Policy(['block_risky' => true]))->blocking('email', ['typo_confirmed'], 'risky'));
         $this->assertSame(['domain_not_found'], $p->blocking('url', ['domain_not_found'], 'invalid'));
         $this->assertSame(['something_new'], $p->blocking('email', ['something_new'], 'invalid'));
         foreach (['valid', 'unknown'] as $st) {

@@ -28,6 +28,12 @@ final class FieldVerdict
     public $reasons = [];
     /** @var bool status is one the site accepts */
     public $statusAccepted = true;
+    /**
+     * @var string|null phone only, when bound: the number's country as the API resolved it
+     * (token `c`, ISO 3166-1 alpha-2), present whenever the API read a valid number; null
+     * otherwise and in tokens from an API before 2026-12-08 (spec §6).
+     */
+    public $country = null;
 
     public function __construct(string $name, string $type, string $binding)
     {

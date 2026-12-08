@@ -7,10 +7,10 @@
  * open/widget/src/config.ts defaults()); ported from
  * open/server-sdk/python/src/formguard_verify/policy.py:
  *
- *  - `invalid` always blocks, for all its reasons except the informational `free_provider`
+ *  - `invalid` always blocks, for all its reasons except the informational `free_provider` and `typo_confirmed`
  *    (no reason given: `invalid`);
  *  - `risky` blocks for the reasons whose site rule is on; a risky reason not in the table
- *    (added later) blocks only with block_risky; `free_provider` never blocks;
+ *    (added later) blocks only with block_risky; `free_provider` and `typo_confirmed` never block;
  *  - `valid` and `unknown` never block.
  *
  * Unknown rule names (also the v1 block_role / block_gibberish, removed with their reasons) are
@@ -40,7 +40,7 @@ final class Policy
         'block_risky' => false,
     ];
 
-    private const INFORMATIONAL = ['free_provider'];
+    private const INFORMATIONAL = ['free_provider', 'typo_confirmed'];
 
     /** @var array<string,bool> */
     private $rules;

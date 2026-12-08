@@ -20,6 +20,22 @@
       "fi": "Tarkoititko {suggestion}?",
       "cs": "Měli jste na mysli {suggestion}?"
     },
+    "email_keep": {
+      "when": "Link text next to a typo suggestion (email_typo) while the field is only risky: the visitor keeps the address as typed (README.md section 5, 'Use my address anyway'). Not shown when the domain cannot receive mail.",
+      "en": "Use my address anyway",
+      "nl": "Toch mijn adres gebruiken",
+      "de": "Meine Adresse trotzdem verwenden",
+      "fr": "Utiliser quand même mon adresse",
+      "es": "Usar mi dirección de todos modos",
+      "it": "Usa comunque il mio indirizzo",
+      "pt": "Usar o meu endereço mesmo assim",
+      "pl": "Mimo to użyj mojego adresu",
+      "sv": "Använd min adress ändå",
+      "da": "Brug min adresse alligevel",
+      "nb": "Bruk adressen min likevel",
+      "fi": "Käytä silti osoitettani",
+      "cs": "Přesto použít mou adresu"
+    },
     "email_syntax": {
       "when": "The domain of the address cannot exist (name@gmail), or, in the server SDKs, the address has no usable @domain.",
       "en": "Please enter an email address like name@example.com.",
@@ -102,19 +118,19 @@
     },
     "phone_invalid": {
       "when": "The phone number cannot exist (bad characters, too short or long, not valid for its country).",
-      "en": "Please check this phone number. From abroad? Start with your country code, e.g. +44.",
-      "nl": "Controleer dit telefoonnummer. Uit het buitenland? Begin met je landcode, bijv. +32.",
-      "de": "Bitte überprüfe diese Telefonnummer. Aus dem Ausland? Beginne mit deiner Ländervorwahl, z. B. +43.",
-      "fr": "Veuillez vérifier ce numéro de téléphone. Depuis l’étranger ? Commencez par l’indicatif de votre pays, par ex. +32.",
-      "es": "Revisa este número de teléfono. ¿Desde el extranjero? Empieza con el prefijo de tu país, p. ej. +52.",
-      "it": "Controlla questo numero di telefono. Dall’estero? Inizia con il prefisso del tuo paese, ad es. +41.",
-      "pt": "Verifique este número de telefone. Fora do país? Comece com o código do seu país, por exemplo +351.",
-      "pl": "Sprawdź ten numer telefonu. Numer z zagranicy? Zacznij od numeru kierunkowego kraju, np. +49.",
-      "sv": "Kontrollera telefonnumret. Från utlandet? Börja med landsnumret, t.ex. +47.",
-      "da": "Tjek venligst telefonnummeret. Fra udlandet? Start med din landekode, f.eks. +46.",
-      "nb": "Sjekk telefonnummeret. Fra utlandet? Begynn med landskoden, f.eks. +46.",
-      "fi": "Tarkista puhelinnumero. Ulkomailta? Aloita maatunnuksella, esim. +46.",
-      "cs": "Zkontrolujte prosím toto telefonní číslo. Ze zahraničí? Začněte předvolbou země, např. +421."
+      "en": "Please check this phone number. From abroad? Start with + and your country code.",
+      "nl": "Controleer dit telefoonnummer. Uit het buitenland? Begin met + en je landcode.",
+      "de": "Bitte überprüfe diese Telefonnummer. Aus dem Ausland? Beginne mit + und deiner Ländervorwahl.",
+      "fr": "Veuillez vérifier ce numéro de téléphone. Depuis l’étranger ? Commencez par + et l’indicatif de votre pays.",
+      "es": "Revisa este número de teléfono. ¿Desde el extranjero? Empieza con + y el prefijo de tu país.",
+      "it": "Controlla questo numero di telefono. Dall’estero? Inizia con + e il prefisso del tuo paese.",
+      "pt": "Verifique este número de telefone. Fora do país? Comece com + e o código do seu país.",
+      "pl": "Sprawdź ten numer telefonu. Numer z zagranicy? Zacznij od + i numeru kierunkowego kraju.",
+      "sv": "Kontrollera telefonnumret. Från utlandet? Börja med + och landsnumret.",
+      "da": "Tjek venligst telefonnummeret. Fra udlandet? Start med + og din landekode.",
+      "nb": "Sjekk telefonnummeret. Fra utlandet? Begynn med + og landskoden.",
+      "fi": "Tarkista puhelinnumero. Ulkomailta? Aloita merkillä + ja maatunnuksella.",
+      "cs": "Zkontrolujte prosím toto telefonní číslo. Ze zahraničí? Začněte znakem + a předvolbou země."
     },
     "phone_country": {
       "when": "The number belongs to a country the site does not accept (site rule).",
@@ -246,7 +262,7 @@
     }
   },
   "reasons": {
-    "$comment": "reason code -> message key, per field type (open/spec/README.md section 5, plus the client-only code unverified = fail mode closed). `any` applies to every type. A code not listed here gets `fallback`.",
+    "$comment": "reason code -> message key, per field type (open/spec/README.md section 5, plus the client-only code unverified = fail mode closed). `any` applies to every type. A code not listed here gets `fallback`. typo_confirmed (the visitor kept the address after a suggestion) is informational and never blocks or shows; it maps to generic only because every spec code needs a key.",
     "email": {
       "syntax": "email_syntax",
       "typo_suspected": "email_typo",
@@ -255,7 +271,8 @@
       "null_mx": "email_domain",
       "parked_domain": "email_domain",
       "disposable": "email_disposable",
-      "free_provider": "email_free"
+      "free_provider": "email_free",
+      "typo_confirmed": "generic"
     },
     "phone": {
       "unparseable": "phone_invalid",
@@ -264,7 +281,8 @@
       "too_long": "phone_invalid",
       "country_not_allowed": "phone_country",
       "voip": "phone_type",
-      "premium_rate": "phone_type"
+      "premium_rate": "phone_type",
+      "country_unknown": "phone_invalid"
     },
     "url": {
       "syntax": "url_invalid",
@@ -303,7 +321,9 @@
       "unreachable",
       "voip",
       "premium_rate",
+      "country_unknown",
       "free_provider",
+      "typo_confirmed",
       "unverified"
     ]
   },
