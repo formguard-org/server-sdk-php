@@ -11,11 +11,12 @@
     "keywords": [
         "form validation",
         "email validation",
+        "phone validation",
+        "disposable email",
         "ed25519",
         "wordpress",
         "laravel",
-        "symfony",
-        "spam protection"
+        "symfony"
     ],
     "require": {
         "php": ">=7.4",
