@@ -1,10 +1,37 @@
-# FormGuard PHP server SDK
+# formguard/server-sdk: FormGuard verifier for PHP
+
+[![Packagist](https://img.shields.io/packagist/v/formguard/server-sdk)](https://packagist.org/packages/formguard/server-sdk)
+[![PHP](https://img.shields.io/packagist/php-v/formguard/server-sdk)](https://packagist.org/packages/formguard/server-sdk)
+[![CI](https://github.com/formguard-org/server-sdk-php/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/formguard-org/server-sdk-php/actions/workflows/ci.yml)
+[![licence](https://img.shields.io/packagist/l/formguard/server-sdk)](LICENSE)
+
+Enforce [FormGuard](https://formguard.org/)'s form-field checks on your server. The FormGuard
+browser script checks the email, phone and URL fields of your forms and adds a signed result to
+the form; this package verifies that result offline (Ed25519), checks that it belongs to the
+values that were actually submitted, and tells you which fields to reject, with the visitor
+message in their language. It takes the submitted form as an array (`$_POST`, Laravel's
+`$request->all()`, Symfony's `$request->request->all()`). PHP ≥ 7.4, no required dependencies, MIT.
+
+<!-- install:php -->
+```sh
+composer require formguard/server-sdk
+```
+<!-- /install -->
 
 ```php
 $d = FormGuard\Sdk\FormGuard::verify($_POST, 'example.com');
 if ($d->blocked()) { http_response_code(422); echo json_encode($d->errors()); exit; }
 // ... handle the submission
 ```
+
+Guide: [server-side verification](https://formguard.org/docs/server-side-verification/) ·
+[protocol](https://formguard.org/docs/protocol/) · [reason codes](https://formguard.org/docs/reason-codes/) ·
+[formguard.org](https://formguard.org/)
+
+Source and issues: [formguard-org/formguard](https://github.com/formguard-org/formguard) (this
+package is developed in `open/server-sdk/php/` there; pull requests go to that repository).
+
+## How it decides
 
 Optional server-side verification of the signed result (`formguard_token`) the FormGuard browser
 script adds to your form. Every result comes from the FormGuard API, carried in the token and
@@ -15,12 +42,6 @@ could not have sent it); without one it is treated like any field without a resu
 by default). The public keys are downloaded once a
 day; that request carries no visitor data. MIT licence,
 PHP ≥ 7.4, no required dependencies.
-
-<!-- install:php -->
-```sh
-composer require formguard/server-sdk
-```
-<!-- /install -->
 
 | Extension | Needed for |
 |---|---|
