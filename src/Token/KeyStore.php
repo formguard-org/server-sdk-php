@@ -315,7 +315,7 @@ final class KeyStore
     /** Default fetcher: GET with curl, else PHP streams. Body for HTTP 200, else null. */
     public static function httpGet(string $url, float $timeout): ?string
     {
-        $headers = ['Accept: application/json', 'User-Agent: formguard-php/0.1.0'];
+        $headers = ['Accept: application/json', 'User-Agent: formguard-php/0.1.1'];
         if (function_exists('curl_init')) {
             $ch = curl_init($url);
             curl_setopt_array($ch, [

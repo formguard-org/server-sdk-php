@@ -19,7 +19,9 @@ composer require formguard/server-sdk
 <!-- /install -->
 
 ```php
-$d = FormGuard\Sdk\FormGuard::verify($_POST, 'example.com');
+$d = FormGuard\Sdk\FormGuard::verify($_POST, 'example.com', [
+    'fields' => ['email' => 'email', 'phone' => 'phone'],   // always list your fields
+]);
 if ($d->blocked()) { http_response_code(422); echo json_encode($d->errors()); exit; }
 // ... handle the submission
 ```
@@ -33,19 +35,34 @@ package is developed in `open/server-sdk/php/` there; pull requests go to that r
 
 ## How it decides
 
-Optional server-side verification of the signed result (`formguard_token`) the FormGuard browser
-script adds to your form. Every result comes from the FormGuard API, carried in the token and
-verified locally here (Ed25519). The SDK checks nothing on its own: an email address without a
-usable `@domain` (no `@`, nothing before or after it, or a domain that is not a valid host name)
-blocks with reason `syntax` only when the form carries a valid token (the browser script ran and
-could not have sent it); without one it is treated like any field without a result (fail open
-by default). The public keys are downloaded once a
-day; that request carries no visitor data. MIT licence,
-PHP ≥ 7.4, no required dependencies.
+Two steps for every field you declare (`fields`):
+
+1. **Value syntax, checked here** (spec §2.1, `Syntax`; the same rules as the browser script, the
+   WordPress plugin and the API). Every declared email, phone and URL value, in every `fail_mode`,
+   with or without a token, also when JavaScript was off or the form was posted directly: junk
+   such as `>!@#$%^&*().t t@example.com`, `1-800-FLOWERS` or `javascript:alert(1)` blocks with
+   `syntax` (or `unsupported_scheme`) and the type's message. A field without a valid token
+   entry bound to its value (no token, a field the token does not list, a changed value: the API
+   gave no answer for it) gets the fallback too: a phone number must also have 4–17 digits (6–17
+   with a `+`), else `too_short` / `too_long`. An API result for the same value does not undo a syntax failure.
+2. **The signed result** (`formguard_token`) the FormGuard browser script adds to your form:
+   every other result comes from the FormGuard API, carried in the token and verified locally
+   here (Ed25519). A field without a usable result is decided by `fail_mode` (open by default).
+
+An email address that passes step 1 but cannot be hashed (spec §2: its domain fails IDNA, or it
+is non-ASCII and ext-intl is missing) has no result (binding `unhashable`): `fail_mode` decides;
+it is never a syntax error. The public keys are downloaded once a day; that request carries no
+visitor data.
+
+> **Always pass `fields`.** Without it the SDK examines only the fields the token names — and a
+> field the browser never sent (JavaScript off, a direct POST, a bot) is then never examined at
+> all, not even its syntax.
+
+MIT licence, PHP ≥ 7.4, no required dependencies.
 
 | Extension | Needed for |
 |---|---|
-| `mbstring` | required |
+| `mbstring` | required (also PCRE with Unicode support, standard in PHP) |
 | `sodium` (bundled since PHP 7.2) | verifying tokens; without it every token is `sodium_missing` |
 | `intl` (optional) | binding email addresses with a non-ASCII domain or local part, and IDN site domains |
 | `posix` (optional) | the key cache directory: checking that it is yours (without it and without APCu, keys are kept for one request only) |
@@ -59,12 +76,10 @@ PHP ≥ 7.4, no required dependencies.
    (`sd` must equal your configured domain after spec §4.1 normalisation: lowercased, IDNA
    A-label, one leading `www.` stripped when a dot remains; `www.example.com` and `example.com`
    are one site).
-2. For each protected field, checks that the submitted value is the one the API checked (hash
-   binding; for an email also the domain the API checked, the token's `d`) and applies the
+2. For each declared field, checks its syntax (spec §2.1, see above). Then it checks that the
+   submitted value is the one the API checked (hash binding; for an email also the domain the API checked, the token's `d`) and applies the
    spec's blocking table (`open/spec/README.md` §5) to the API's status: `invalid` blocks,
-   `risky` only for reasons whose rule is on, `valid` and `unknown` never. An email address that
-   cannot be hashed (no `@`, invalid domain) blocks with `syntax` when the token is valid; with no
-   valid token it follows the fail mode below, like any field without a result.
+   `risky` only for reasons whose rule is on, `valid` and `unknown` never.
 3. A field without a usable result (no token, expired, value changed): `fail_mode` `open`
    (default) lets it pass; `closed` blocks it with a "please submit again" message.
 
@@ -77,19 +92,20 @@ $d = FormGuard::verify($_POST, 'example.com', [
 $d->accepted;                 // bool (also $d->blocked())
 $d->errors();                 // ['email' => 'This looks like a temporary inbox. …']
 $d->reasons;                  // [['field' => 'email', 'reason' => 'disposable']]
-$d->field('email');           // FieldOutcome: accepted, blocking, status, reasons, source, binding, message
+$d->field('email');           // FieldOutcome: accepted, blocking, status, reasons, source (local|api|none|empty), binding, message
 $d->message;                  // form-level message (fail_mode closed, no token, nothing to attach it to)
 $d->tokenValid; $d->tokenReason;
 ```
 
-Without `fields`, the fields named in the authentic token are verified. List your fields so a
-bot cannot leave one out of the token. Messages come from `open/spec/messages.json` (the same
+Without `fields`, only the fields named in the authentic token are verified (and syntax-checked).
+List your fields so a bot cannot leave one out of the token, and so a field the browser never
+sent is still checked. Messages come from `open/spec/messages.json` (the same
 words as the browser script) in the visitor's language (`Accept-Language`; force one with
 `lang`, override texts by key with `messages`).
 
 | Option | Default | |
 |---|---|---|
-| `fields` | from the token | `[name => 'email'\|'phone'\|'url']` |
+| `fields` | from the token | `[name => 'email'\|'phone'\|'url']` — pass it: without it, unsent fields are never examined |
 | `fail_mode` | `open` | `open` \| `closed` |
 | `rules` | `Policy::DEFAULTS` | spec §5, for `risky` results only (`invalid` blocks, a temporary inbox included; `free_provider` is information only — the browser script's "business addresses only" and "accept temporary inboxes" settings are not part of the SDK): `block_typo` (on), `block_premium_rate` (on), `block_parked`, `block_voip`, `block_unreachable`, `block_risky` (off; any risky reason not in the table). The same rules as the browser script; its camelCase names (`blockTypo`) and the older `block_typos` are also accepted |
 | `lang`, `messages` | `Accept-Language`, built in | |
@@ -125,13 +141,30 @@ cached keys. Turn it on only when the PHP-FPM master is yours alone:
 `'keys' => new KeyStore(['apcu' => true])`.
 `'cache_dir' => false` turns off the directory.
 
+### Checking other values: `Syntax`
+
+The syntax rules are public, for inputs you validate yourself:
+
+```php
+use FormGuard\Sdk\Syntax;
+
+Syntax::check('email', $value);     // null (passes) or 'syntax'
+Syntax::check('url', $value);       // null, 'syntax' or 'unsupported_scheme' (mailto:, javascript: …)
+Syntax::fallback('phone', $value);  // check() plus the digit bounds: 'too_short' / 'too_long'
+```
+
+`check()` needs no network. Use `fallback()` only when you have no API answer for the value.
+An empty value is not a value: skip it (required-ness is your form's job).
+
 ## Security notes
 
 - **List your fields** (`'fields' => [...]`). Without it the SDK verifies the fields the token names,
   and a token's field names are whatever the browser (or a bot) sent to the API: a bot can get a
-  token for a harmless name and submit your real field unchecked. Do not trust token field names.
+  token for a harmless name and submit your real field unchecked — not even its syntax is checked.
+  Do not trust token field names.
 - **`'fail_mode' => 'open'` (the default) gives no protection against scripted clients.** A bot that
-  posts the form without a token, or with a broken one, passes. Use `'closed'` if a token must be
+  posts the form without a token, or with a broken one, passes (only the syntax check of your
+  declared fields still applies). Use `'closed'` if a token must be
   present. Even then a token only proves that the API checked exactly these values for your site
   domain, not that a human used your form (`sd` comes from a header any non-browser client can
   set; spec §6).
@@ -170,7 +203,8 @@ their policy takes the API's status and reasons only, so check `country` yoursel
 composer install && vendor/bin/phpunit
 ```
 
-Spec vectors (`open/spec/vectors.json`), the token cases shared with the Node and Python SDKs
+Spec vectors (`open/spec/vectors.json`), the value-syntax vectors (`open/spec/syntax-vectors.json`,
+read from the spec directory; skipped outside the monorepo), the token cases shared with the Node and Python SDKs
 (`open/server-sdk/testdata/v2.json`, generated by `testdata/gen_v2.py`), `FormGuard::verify()`,
 the key cache (directory, ownership and mode checks, APCu when loaded), and a check that `src/messages.json` equals `open/spec/messages.json`
 (refresh: `cp open/spec/messages.json open/server-sdk/php/src/messages.json`).

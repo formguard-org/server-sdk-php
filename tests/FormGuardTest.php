@@ -15,7 +15,7 @@ use FormGuard\Sdk\Token\Verifier;
 use PHPUnit\Framework\TestCase;
 
 /**
- * FormGuard::verify()/verifyFields(): token v2 + Policy + fail_mode, no local checks
+ * FormGuard::verify()/verifyFields(): value syntax (spec §2.1) + token v2 + Policy + fail_mode
  * (open/spec/README.md §7); the shared cases in open/server-sdk/testdata/v2.json (also run by the
  * Node and Python SDKs); KeyStore; messages. Port of open/server-sdk/python/tests/test_verify.py.
  */
@@ -172,7 +172,7 @@ final class FormGuardTest extends TestCase
     public function testNoTokenFailModes(): void
     {
         $d = FormGuard::verifyFields('', self::email('x@mailinator.com'), self::SITE, self::opts());
-        $this->assertTrue($d->accepted, 'no local checks: without a token nothing is judged');
+        $this->assertTrue($d->accepted, 'a well-formed value without a token is not judged (fail open)');
         $this->assertSame('absent', $d->tokenReason);
         $this->assertSame('none', $d->field('email')->source);
         $d = FormGuard::verifyFields(null, self::email('a@company.org'), self::SITE, self::opts(['fail_mode' => 'closed']));
@@ -211,30 +211,112 @@ final class FormGuardTest extends TestCase
         $phone = [['name' => 'email', 'type' => 'phone', 'value' => 'firstlast@gmail.com']];
         $d = FormGuard::verifyFields($t, $phone, self::SITE, self::opts());
         $this->assertSame('type_mismatch', $d->field('email')->binding);
-        $this->assertSame('none', $d->field('email')->source);
-        $d = FormGuard::verifyFields($t, $phone, self::SITE, self::opts(['fail_mode' => 'closed']));
-        $this->assertFalse($d->accepted);
-        $this->assertSame(['unverified'], $d->field('email')->blocking);
+        // An address is never a phone number: §2.1 blocks it before the token is looked at.
+        $this->assertSame('local', $d->field('email')->source);
+        $this->assertSame(['syntax'], $d->field('email')->blocking);
+        // A type mismatch on a value that passes §2.1 is no verdict: fail_mode decides.
+        $t = self::token([['n' => 'tel', 't' => 'url', 'h' => Hash::value('+31 6 12345678'), 's' => 'valid', 'r' => []]]);
+        $f = [['name' => 'tel', 'type' => 'phone', 'value' => '+31 6 12345678']];
+        $d = FormGuard::verifyFields($t, $f, self::SITE, self::opts());
+        $this->assertSame('type_mismatch', $d->field('tel')->binding);
+        $this->assertSame('none', $d->field('tel')->source);
+        $this->assertTrue($d->accepted);
+        $d = FormGuard::verifyFields($t, $f, self::SITE, self::opts(['fail_mode' => 'closed']));
+        $this->assertSame(['unverified'], $d->field('tel')->blocking);
     }
 
-    public function testUnhashableEmailBlocksOnlyWithAValidToken(): void
+    // ------------------------------------------------------------ value syntax (spec §2.1)
+
+    /** The reported case: a junk local part on a real domain, with a valid token bound to it. */
+    public function testJunkLocalPartWithAValidTokenBlocksSyntax(): void
     {
+        $junk = '>!@#$%^&*().t t@example.com';
+        $this->assertNotNull(Email::hash($junk), 'hashable, so the browser could send it and get a token');
         foreach (['open', 'closed'] as $mode) {
-            $o = self::opts(['fail_mode' => $mode]);
-            $d = FormGuard::verifyFields(self::token([]), self::email('not an email'), self::SITE, $o);
-            $this->assertSame('unhashable', $d->field('email')->binding);
-            $this->assertSame(['syntax'], $d->field('email')->blocking);
+            $t = self::token([self::entry($junk, 'valid')]);
+            $d = FormGuard::verifyFields($t, self::email($junk), self::SITE, self::opts(['fail_mode' => $mode]));
+            $this->assertTrue($d->tokenValid);
+            $this->assertSame('bound', $d->field('email')->binding);
+            $this->assertTrue($d->blocked(), $mode);
             $this->assertSame([['field' => 'email', 'reason' => 'syntax']], $d->reasons);
-            foreach (['', null, 'garbage'] as $t) {
-                // no (valid) token: API unreachable or script blocked -> fail_mode (review L2)
-                $d = FormGuard::verifyFields($t, self::email('a@'), self::SITE, $o);
-                $this->assertSame($mode === 'closed', $d->blocked(), $mode);
-                $this->assertSame($mode === 'closed' ? ['unverified'] : [], $d->field('email')->blocking);
-            }
-            $bad = ['n' => 'email', 't' => 'email', 'h' => '', 'd' => '', 's' => 'valid', 'r' => []];
-            $this->assertTrue(FormGuard::verifyFields(self::token([$bad]), self::email('a@'), self::SITE, $o)->blocked());
+            $this->assertSame('local', $d->field('email')->source);
+            $this->assertSame('invalid', $d->field('email')->status);
+            $this->assertStringContainsString('name@example.com', (string) $d->field('email')->message);
         }
-        // Without ext-intl an internationalised address is not a syntax error: no verdict (fail_mode).
+        // The API's other reasons are kept, but do not change the decision.
+        $t = self::token([self::entry($junk, 'risky', ['typo_suspected'])]);
+        $o = FormGuard::verifyFields($t, self::email($junk), self::SITE, self::opts())->field('email');
+        $this->assertSame(['syntax'], $o->blocking);
+        $this->assertSame(['syntax', 'typo_suspected'], $o->reasons);
+    }
+
+    public function testJunkWithoutATokenBlocksInFailModeOpen(): void
+    {
+        foreach (['', null, 'garbage', self::token([self::entry('a@company.org')], ['sd' => 'other.example'])] as $t) {
+            $d = FormGuard::verifyFields($t, self::email('>!@#$%^&*().t t@example.com'), self::SITE, self::opts());
+            $this->assertTrue($d->blocked());
+            $this->assertSame([['field' => 'email', 'reason' => 'syntax']], $d->reasons);
+        }
+        // Unhashable values are syntax errors too (no '@', empty parts, a bad domain), with or without a token.
+        foreach (['not an email', 'a@', '@x.com', 'x@#.co', 'x@a_b.com', 'x@localhost'] as $v) {
+            foreach (['', self::token([])] as $t) {
+                $this->assertSame(['syntax'], FormGuard::verifyFields($t, self::email($v), self::SITE, self::opts())->field('email')->blocking, $v);
+            }
+        }
+        // Phone and URL, without a token: the fallback adds the digit bounds.
+        $f = [
+            ['name' => 'tel', 'type' => 'phone', 'value' => '1-800-FLOWERS'],
+            ['name' => 'short', 'type' => 'phone', 'value' => '123'],
+            ['name' => 'site', 'type' => 'url', 'value' => 'javascript:alert(1)'],
+            ['name' => 'site2', 'type' => 'url', 'value' => 'https://example.com/<x>'],
+        ];
+        $d = FormGuard::verifyFields('', $f, self::SITE, self::opts());
+        $this->assertSame([
+            ['field' => 'tel', 'reason' => 'syntax'],
+            ['field' => 'short', 'reason' => 'too_short'],
+            ['field' => 'site', 'reason' => 'unsupported_scheme'],
+            ['field' => 'site2', 'reason' => 'syntax'],
+        ], $d->reasons);
+        $this->assertSame(Messages::forReason('phone', 'syntax'), $d->field('tel')->message);
+        $this->assertStringContainsString('phone number', (string) $d->field('tel')->message);
+        $this->assertSame(Messages::forReason('url', 'syntax'), $d->field('site')->message);
+        // With a valid token bound to the value the digit bounds are the API's business.
+        $t = self::token([['n' => 'short', 't' => 'phone', 'h' => Hash::value('123'), 's' => 'valid', 'r' => []]]);
+        $this->assertTrue(FormGuard::verifyFields($t, [$f[1]], self::SITE, self::opts())->accepted);
+        // Decided per field: a valid token that does not list the field, or binds another value,
+        // is no API answer for it -> fallback.
+        foreach ([self::token([self::entry('a@company.org')]), self::token([['n' => 'short', 't' => 'phone', 'h' => Hash::value('1234567'), 's' => 'valid', 'r' => []]])] as $t) {
+            $d = FormGuard::verifyFields($t, [$f[1]], self::SITE, self::opts());
+            $this->assertTrue($d->tokenValid);
+            $this->assertSame([['field' => 'short', 'reason' => 'too_short']], $d->reasons);
+        }
+        // Invalid UTF-8 is a syntax error, not an empty field.
+        $this->assertSame(['syntax'], FormGuard::verifyFields('', self::email("a\xC3(@example.com"), self::SITE, self::opts())->field('email')->blocking);
+    }
+
+    public function testValidAddressWithoutATokenPassesInFailModeOpen(): void
+    {
+        $d = FormGuard::verifyFields('', self::email('jan@example.com'), self::SITE, self::opts());
+        $this->assertTrue($d->accepted);
+        $this->assertSame('none', $d->field('email')->source);
+        $d = FormGuard::verifyFields('', [['name' => 'tel', 'type' => 'phone', 'value' => '+31 6 12345678 ext. 12']], self::SITE, self::opts());
+        $this->assertTrue($d->accepted);
+    }
+
+    public function testUnhashableButWellFormedEmailFollowsFailMode(): void
+    {
+        // Passes §2.1, but IDNA (spec §2) refuses it: `unhashable`, no verdict, never `syntax`.
+        foreach (['a@xn--zz.com', "a@\u{05E9}\u{05DC}\u{05D5}\u{05DD}abc.com"] as $v) {
+            $this->assertNull(Email::hash($v));
+            foreach (['', self::token([])] as $t) {
+                $d = FormGuard::verifyFields($t, self::email($v), self::SITE, self::opts());
+                $this->assertTrue($d->accepted, $v);
+                $d = FormGuard::verifyFields($t, self::email($v), self::SITE, self::opts(['fail_mode' => 'closed']));
+                $this->assertSame(['unverified'], $d->field('email')->blocking, $v);
+            }
+            $this->assertSame('unhashable', FormGuard::verifyFields(self::token([]), self::email($v), self::SITE, self::opts())->field('email')->binding);
+        }
+        // Without ext-intl an internationalised address is no verdict either (fail_mode).
         Email::$forceNoIntl = true;
         try {
             $this->assertTrue(FormGuard::verifyFields('', self::email('jörg@müller.de'), self::SITE, self::opts())->accepted);
@@ -243,6 +325,15 @@ final class FormGuardTest extends TestCase
         } finally {
             Email::$forceNoIntl = null;
         }
+    }
+
+    public function testVerifyChecksDeclaredFieldsTheTokenDoesNotName(): void
+    {
+        $form = ['email' => 'a@company.org', 'phone' => 'call me', 'formguard_token' => self::token([self::entry('a@company.org')])];
+        $d = FormGuard::verify($form, self::SITE, self::opts(['fields' => ['email' => 'email', 'phone' => 'phone']]));
+        $this->assertSame([['field' => 'phone', 'reason' => 'syntax']], $d->reasons);
+        // Without `fields` only the token's fields are examined (README: always pass `fields`).
+        $this->assertTrue(FormGuard::verify($form, self::SITE, self::opts())->accepted);
     }
 
     public function testPhoneUrlBinding(): void

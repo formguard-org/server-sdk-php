@@ -2,9 +2,10 @@
 /**
  * One call per form submission: FormGuard::verify($_POST, 'example.com').
  *
- * Decides from the verdict token alone (spec §6, token v2, open/spec/README.md §6 and §7): the SDK
- * does no checking of its own. Every verdict comes from the API via the token; site rules (Policy)
- * and fail_mode decide what blocks. Ported from
+ * First the SDK's own check, value syntax (spec §2.1, Syntax), on every declared field in every
+ * fail_mode, with or without a token; then the verdict token (spec §6, token v2, open/spec/README.md
+ * §6 and §7): every other verdict comes from the API via the token; site rules (Policy) and
+ * fail_mode decide what blocks. Ported from
  * open/server-sdk/python/src/formguard_verify/verify.py (verify(), verify_form(), _decide());
  * same behaviour as the Node SDK (open/server-sdk/node/src/verify.ts).
  *
@@ -34,9 +35,10 @@ final class FormGuard
      * @param array<string,mixed> $form the submitted form ($_POST); the token is its `formguard_token`
      * @param string $site your site's domain, e.g. 'example.com'
      * @param array<string,mixed> $options
-     *   fields: [name => email|phone|url] the fields that must carry a verdict (default: the fields
-     *           named in the authentic token; list yours so none can be left out and each is
-     *           bound to your type, spec §6 type_mismatch)
+     *   fields: [name => email|phone|url] the fields to check and that must carry a verdict
+     *           (default: the fields named in the authentic token — then a field the browser never
+     *           sent is never examined, not even its syntax; always list yours so none can be left
+     *           out and each is bound to your type, spec §6 type_mismatch)
      *   site_key: only if you use one · fail_mode: 'open' (default) | 'closed'
      *   rules: Policy rules · messages: [key => text] · lang: message language (default: the
      *   visitor's Accept-Language) · keys: KeyStore|KeySet|keys.json · api_base · skew · clock
@@ -157,7 +159,7 @@ final class FormGuard
     {
         $o = new FieldOutcome($name, $type);
         $value = Email::trim($raw);
-        if ($value === null || $value === '') {
+        if ($value === '' || ($value === null && $raw === '')) {
             $o->source = 'empty';
             $o->status = 'valid';
             return $o; // required-ness is the form's job
@@ -166,23 +168,27 @@ final class FormGuard
         $o->binding = $fv !== null ? $fv->binding : null;
         $blocking = [];
         $tokenValid = $result !== null && $result->tokenValid();
-        $unhashable = $type === 'email' && Email::hash($value) === null && !Email::isUnsupported($value);
-        if ($unhashable && $tokenValid) {
-            // Not hashable (spec §2), with a valid token for the form: the browser script ran and
-            // could not have sent it — a syntax error (spec §6, as the WordPress plugin). Without
-            // a valid token (API unreachable, script blocked) it falls through to fail_mode:
-            // nothing is checked locally (fail open, review L2).
+        $bound = $tokenValid && $fv !== null && $fv->binding === FieldVerdict::BOUND;
+        // Value syntax (spec §2.1), the SDK's own check: every declared field, in every fail_mode,
+        // before the token. Decided per field: only a field with a valid token entry bound to its
+        // value has an API answer; every other field (no valid token, not in the token, a changed
+        // value) gets the fallback (phone digit bounds) too. Invalid UTF-8 is a syntax error.
+        $local = $value === null ? 'syntax' : ($bound ? Syntax::check($type, $value) : Syntax::fallback($type, $value));
+        if ($local !== null) {
+            // The API's answer for the same value does not undo it; its reasons are kept.
+            $o->source = 'local';
             $o->status = 'invalid';
-            $blocking = ['syntax'];
-            $o->reasons = ['syntax'];
-        } elseif (!$unhashable && $tokenValid && $fv !== null && $fv->binding === FieldVerdict::BOUND) {
+            $o->reasons = array_values(array_unique(array_merge([$local], $bound ? $fv->reasons : [])));
+            $blocking = [$local];
+        } elseif ($bound) {
             $o->source = 'api';
             $o->status = $fv->status ?? 'unknown';
             $o->reasons = $fv->reasons;
             $blocking = $policy->blocking($type, $fv->reasons, $fv->status);
         } elseif ($failMode === 'closed') {
-            // No usable verdict (also an internationalised address without ext-intl): the
-            // visitor can resubmit once the browser script has checked the field.
+            // No usable verdict — also an address that passes §2.1 but cannot be hashed (binding
+            // `unhashable`: an IDNA failure, or a non-ASCII address without ext-intl); that is
+            // never `syntax`. The visitor can resubmit once the browser script has checked it.
             $blocking = ['unverified'];
             $o->reasons = $blocking;
         }

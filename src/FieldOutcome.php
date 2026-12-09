@@ -20,7 +20,7 @@ final class FieldOutcome
     public $status = 'unknown';
     /** @var string[] the API's reason codes */
     public $reasons = [];
-    /** @var string api (verdict from the token) | none (no usable verdict) | empty (nothing submitted) */
+    /** @var string local (value syntax, spec §2.1: status invalid, reasons[0] the syntax reason) | api (verdict from the token) | none (no usable verdict) | empty (nothing submitted) */
     public $source = 'none';
     /** @var string|null token binding (bound|missing|type_mismatch|hash_mismatch|domain_mismatch|unhashable|empty); null without a usable token */
     public $binding;
