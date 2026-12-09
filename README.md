@@ -18,8 +18,7 @@ PHP ≥ 7.4, no required dependencies.
 
 <!-- install:php -->
 ```sh
-composer config repositories.formguard vcs https://github.com/formguard-org/server-sdk-php
-composer require formguard/server-sdk:dev-main
+composer require formguard/server-sdk
 ```
 <!-- /install -->
 
